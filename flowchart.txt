@@ -1,0 +1,29 @@
+[Sender: Power ON]                          [Receiver: Power ON]
+        ↓                                            ↓
+[Initialize ESP32 + ESP-NOW]            [Initialize ESP32 + ESP-NOW + Serial]
+        ↓                                            ↓
+[Set MAC Address of Receiver]           [Listen for ESP-NOW messages]
+        ↓                                            ↓
+[Monitor GPIO for Sabre Hit]  ←----------←----------←
+        ↓
+Is sabre touching opponent's lame?
+        ↓
+     [Yes]
+        ↓
+[Send HIT message via ESP-NOW]
+        ↓
+         →----------→---------- [HIT message received?]
+                                                ↓
+                                              [Yes]
+                                                ↓
+                            [Check sender MAC to identify fencer A/B]
+                                                ↓
+                                 [Activate HIT LED / Sound / Display]
+                                                ↓
+                                  [Send info to Python App (via Serial)]
+                                                ↓
+                              [Referee adds point + updates score]
+                                                ↓
+                            [Start lockout timer (disable new hits briefly)]
+                                                ↓
+                                           [Return to listening loop]
