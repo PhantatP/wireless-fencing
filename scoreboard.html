@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Sabre Fencing Scoreboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:           #0b0b10;
+  --left-dim:     #160d0d;
+  --left-base:    #1f0f0f;
+  --left-hit:     #7a1515;
+  --left-glow:    #ff2233;
+  --right-dim:    #0d0d18;
+  --right-base:   #0f0f22;
+  --right-hit:    #151580;
+  --right-glow:   #2244ff;
+  --dot-off:      #2a2a38;
+  --text-hi:      #eeeef5;
+  --text-mid:     #7a7a92;
+  --text-lo:      #38384a;
+  --timer-on:     #eeeef5;
+  --timer-off:    #3a3a50;
+  --timer-urgent: #ff5533;
+}
+
+html, body {
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text-hi);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  user-select: none;
+  cursor: none;
+}
+
+/* ── Layout ──────────────────────────────────────────────────────── */
+.scoreboard {
+  display: grid;
+  grid-template-columns: 1fr 160px 1fr;
+  grid-template-rows: 56px 1fr 40px;
+  grid-template-areas:
+    "lh  ch  rh"
+    "lp  cm  rp"
+    "ht  ht  ht";
+  height: 100vh;
+  padding: 20px 24px 16px;
+  gap: 12px;
+}
+
+/* ── Top bar ─────────────────────────────────────────────────────── */
+.left-header  { grid-area: lh; display: flex; align-items: center; gap: 10px; }
+.right-header { grid-area: rh; display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.center-header{ grid-area: ch; display: flex; align-items: center; justify-content: center; }
+
+.dot {
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  background: var(--dot-off);
+  flex-shrink: 0;
+  transition: background .4s, box-shadow .4s;
+}
+.dot.left.on  { background: var(--left-glow);  box-shadow: 0 0 10px var(--left-glow); }
+.dot.right.on { background: var(--right-glow); box-shadow: 0 0 10px var(--right-glow); }
+
+.fencer-name {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--text-lo);
+  transition: color .4s;
+}
+.fencer-name.on { color: var(--text-mid); }
+
+.period-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .22em;
+  text-transform: uppercase;
+  color: var(--text-lo);
+}
+
+/* ── Score panels ────────────────────────────────────────────────── */
+.panel {
+  border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  transition: background .25s ease, box-shadow .25s ease;
+  overflow: hidden;
+  position: relative;
+}
+
+.panel.left  { grid-area: lp; background: var(--left-dim); }
+.panel.right { grid-area: rp; background: var(--right-dim); }
+
+.panel.left.connected   { background: var(--left-base); }
+.panel.right.connected  { background: var(--right-base); }
+
+.panel.left.hit {
+  background: var(--left-hit);
+  box-shadow: 0 0 80px rgba(220, 30, 40, .35), inset 0 0 60px rgba(255, 60, 60, .08);
+}
+.panel.right.hit {
+  background: var(--right-hit);
+  box-shadow: 0 0 80px rgba(30, 50, 220, .35), inset 0 0 60px rgba(60, 90, 255, .08);
+}
+
+/* flash overlay on new hit */
+.panel::after {
+  content: '';
+  position: absolute; inset: 0;
+  border-radius: 18px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .15s;
+}
+.panel.left::after  { background: rgba(255, 80, 80, .18); }
+.panel.right::after { background: rgba(80, 110, 255, .18); }
+.panel.flash::after { opacity: 1; }
+
+.score {
+  font-family: 'Bebas Neue', 'Impact', 'Arial Black', sans-serif;
+  font-size: clamp(100px, 16vw, 210px);
+  line-height: 1;
+  letter-spacing: -.02em;
+  color: var(--text-hi);
+}
+
+@keyframes bump {
+  0%   { transform: scale(1);    }
+  40%  { transform: scale(1.09); }
+  100% { transform: scale(1);    }
+}
+.score.bump { animation: bump .18s ease; }
+
+.hit-label {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: .4em;
+  text-transform: uppercase;
+  color: transparent;
+  height: 22px;
+  margin-top: 6px;
+  transition: color .2s;
+}
+.panel.hit .hit-label { color: rgba(255,255,255,.6); }
+
+/* ── Center column ───────────────────────────────────────────────── */
+.center-mid {
+  grid-area: cm;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-left:  1px solid #1c1c28;
+  border-right: 1px solid #1c1c28;
+}
+
+.timer {
+  font-family: 'Bebas Neue', 'Impact', 'Arial Black', sans-serif;
+  font-size: clamp(44px, 4.5vw, 68px);
+  letter-spacing: .05em;
+  color: var(--timer-off);
+  transition: color .3s;
+}
+.timer.running { color: var(--timer-on); }
+.timer.urgent  { color: var(--timer-urgent) !important; animation: blink 1s step-end infinite; }
+
+@keyframes blink { 50% { opacity: .4; } }
+
+/* ── Winner overlay ──────────────────────────────────────────────── */
+.winner-overlay {
+  display: none;
+  position: fixed; inset: 0;
+  background: rgba(10, 10, 16, .88);
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 16px;
+  z-index: 10;
+}
+.winner-overlay.show { display: flex; }
+
+.winner-text {
+  font-family: 'Bebas Neue', 'Impact', sans-serif;
+  font-size: clamp(60px, 10vw, 120px);
+  letter-spacing: .06em;
+}
+.winner-text.left  { color: var(--left-glow); }
+.winner-text.right { color: var(--right-glow); }
+
+.winner-sub {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: .25em;
+  text-transform: uppercase;
+  color: var(--text-mid);
+}
+
+/* ── Hints bar ───────────────────────────────────────────────────── */
+.hints {
+  grid-area: ht;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px;
+}
+.hint {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--text-lo);
+}
+
+.card-badge {
+  width: 14px; height: 20px;
+  border-radius: 2px;
+  flex-shrink: 0;
+  display: none;
+}
+.card-badge.yellow.show { display: block; background: #f0c000; box-shadow: 0 0 8px #f0c000aa; }
+.card-badge.red.show    { display: block; background: #dd1111; box-shadow: 0 0 8px #dd3333aa; }
+</style>
+</head>
+<body>
+
+<div class="scoreboard">
+
+  <!-- Top bar -->
+  <div class="left-header">
+    <div class="dot left" id="dot-left"></div>
+    <div class="fencer-name" id="name-left">Left Fencer</div>
+    <div class="card-badge yellow" id="ycard-left"></div>
+    <div class="card-badge red"    id="rcard-left"></div>
+  </div>
+
+  <div class="center-header">
+    <div class="period-label" id="period-label">Period 1</div>
+  </div>
+
+  <div class="right-header">
+    <div class="card-badge red"    id="rcard-right"></div>
+    <div class="card-badge yellow" id="ycard-right"></div>
+    <div class="fencer-name" id="name-right">Right Fencer</div>
+    <div class="dot right" id="dot-right"></div>
+  </div>
+
+  <!-- Panels -->
+  <div class="panel left" id="panel-left">
+    <div class="score" id="score-left">0</div>
+    <div class="hit-label">H I T</div>
+  </div>
+
+  <div class="center-mid">
+    <div class="timer" id="timer">03:00</div>
+  </div>
+
+  <div class="panel right" id="panel-right">
+    <div class="score" id="score-right">0</div>
+    <div class="hit-label">H I T</div>
+  </div>
+
+  <!-- Keyboard hints -->
+  <div class="hints">
+    <div class="hint">← Award Left</div>
+    <div class="hint">A / D — Simulate hit</div>
+    <div class="hint">Q / E — Toggle connect</div>
+    <div class="hint">R — Reset hit</div>
+    <div class="hint">T — Timer</div>
+    <div class="hint">Space — Next period</div>
+    <div class="hint">Backspace — Reset bout</div>
+    <div class="hint">Award Right →</div>
+  </div>
+
+</div>
+
+<!-- Winner overlay -->
+<div class="winner-overlay" id="winner-overlay">
+  <div class="winner-text" id="winner-text"></div>
+  <div class="winner-sub">Backspace to reset</div>
+</div>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+const MAX_SCORE = 15;
+
+const state = {
+  left:  { score: 0, hit: false, connected: false, name: 'Left Fencer',  yellowCard: false, redCards: 0 },
+  right: { score: 0, hit: false, connected: false, name: 'Right Fencer', yellowCard: false, redCards: 0 },
+  period: 1,
+  timer: 180,
+  timerRunning: false,
+  _interval: null,
+};
+
+// ── DOM ────────────────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const el = {
+  panelL:  $('panel-left'),
+  panelR:  $('panel-right'),
+  scoreL:  $('score-left'),
+  scoreR:  $('score-right'),
+  dotL:    $('dot-left'),
+  dotR:    $('dot-right'),
+  nameL:   $('name-left'),
+  nameR:   $('name-right'),
+  timer:   $('timer'),
+  period:  $('period-label'),
+  winner:  $('winner-overlay'),
+  winText: $('winner-text'),
+  ycardL:  $('ycard-left'),
+  ycardR:  $('ycard-right'),
+  rcardL:  $('rcard-left'),
+  rcardR:  $('rcard-right'),
+};
+
+// ── Render ─────────────────────────────────────────────────────────────────
+function render() {
+  for (const side of ['left', 'right']) {
+    const s = state[side];
+    const isLeft = side === 'left';
+    const panel = isLeft ? el.panelL : el.panelR;
+    const score = isLeft ? el.scoreL : el.scoreR;
+    const dot   = isLeft ? el.dotL   : el.dotR;
+    const name  = isLeft ? el.nameL  : el.nameR;
+
+    score.textContent = s.score;
+    name.textContent  = s.name;
+    panel.classList.toggle('hit', s.hit);
+    panel.classList.toggle('connected', s.connected);
+    dot.classList.toggle('on', s.connected);
+    name.classList.toggle('on', s.connected);
+  }
+
+  const m = Math.floor(state.timer / 60);
+  const s = Math.floor(state.timer % 60);
+  el.timer.textContent = `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+  el.timer.classList.toggle('running', state.timerRunning);
+  el.timer.classList.toggle('urgent',  state.timer <= 30 && state.timer > 0 && state.timerRunning);
+
+  el.period.textContent = `Period ${state.period}`;
+
+  el.ycardL.classList.toggle('show', state.left.yellowCard);
+  el.ycardR.classList.toggle('show', state.right.yellowCard);
+  el.rcardL.classList.toggle('show', state.left.redCards > 0);
+  el.rcardR.classList.toggle('show', state.right.redCards > 0);
+}
+
+// ── Actions ────────────────────────────────────────────────────────────────
+function awardPoint(side) {
+  if (checkWinner()) return;
+  state[side].score = Math.min(state[side].score + 1, MAX_SCORE);
+  state.left.hit  = false;
+  state.right.hit = false;
+  bumpScore(side);
+  render();
+  checkWinner();
+}
+
+function checkWinner() {
+  for (const side of ['left', 'right']) {
+    if (state[side].score >= MAX_SCORE) {
+      el.winText.textContent = `${state[side].name} wins`;
+      el.winText.className = `winner-text ${side}`;
+      el.winner.classList.add('show');
+      stopTimer();
+      return true;
+    }
+  }
+  return false;
+}
+
+function clearHits() {
+  state.left.hit  = false;
+  state.right.hit = false;
+  render();
+}
+
+function yellowCard(side) {
+  state[side].yellowCard = true;
+  render();
+}
+
+function redCard(side) {
+  state[side].redCards++;
+  const opponent = side === 'left' ? 'right' : 'left';
+  awardPoint(opponent);   // red card = free point to opponent
+}
+
+function triggerHit(side) {
+  state[side].hit = true;
+  // brief flash effect
+  const panel = side === 'left' ? el.panelL : el.panelR;
+  panel.classList.add('flash');
+  setTimeout(() => panel.classList.remove('flash'), 150);
+  render();
+}
+
+function toggleConnect(side) {
+  state[side].connected = !state[side].connected;
+  render();
+}
+
+function stopTimer() {
+  if (state._interval) { clearInterval(state._interval); state._interval = null; }
+  state.timerRunning = false;
+}
+
+function toggleTimer() {
+  if (state.timerRunning) {
+    stopTimer();
+  } else {
+    if (state.timer <= 0) return;
+    state.timerRunning = true;
+    state._interval = setInterval(() => {
+      state.timer = Math.max(0, state.timer - 1);
+      if (state.timer === 0) stopTimer();
+      render();
+    }, 1000);
+  }
+  render();
+}
+
+function nextPeriod() {
+  stopTimer();
+  state.left.hit  = false;
+  state.right.hit = false;
+  state.timer = 180;
+  if (state.period < 3) state.period++;
+  render();
+}
+
+function fullReset() {
+  stopTimer();
+  state.left.score  = 0;
+  state.right.score = 0;
+  state.left.hit        = false;
+  state.right.hit       = false;
+  state.left.yellowCard  = false;
+  state.right.yellowCard = false;
+  state.left.redCards    = 0;
+  state.right.redCards   = 0;
+  state.period = 1;
+  state.timer  = 180;
+  el.winner.classList.remove('show');
+  render();
+}
+
+function bumpScore(side) {
+  const scoreEl = side === 'left' ? el.scoreL : el.scoreR;
+  scoreEl.classList.remove('bump');
+  void scoreEl.offsetWidth; // reflow
+  scoreEl.classList.add('bump');
+}
+
+// ── Keys ───────────────────────────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  switch (e.key) {
+    case 'ArrowLeft':   awardPoint('left');       break;
+    case 'ArrowRight':  awardPoint('right');      break;
+    case 'r': case 'R': clearHits();              break;
+    case 'a': case 'A': triggerHit('left');       break;
+    case 'd': case 'D': triggerHit('right');      break;
+    case 'q': case 'Q': toggleConnect('left');    break;
+    case 'e': case 'E': toggleConnect('right');   break;
+    case 't': case 'T': toggleTimer();            break;
+    case ' ':           e.preventDefault(); nextPeriod(); break;
+    case 'Backspace':   fullReset();              break;
+  }
+});
+
+// ── Init ───────────────────────────────────────────────────────────────────
+render();
+
+// ── WebSocket (scoring box bridge) ────────────────────────────────────────
+function connectWS() {
+  const ws = new WebSocket('ws://localhost:8765');
+
+  ws.onopen = () => console.log('Scoring box connected');
+
+  ws.onmessage = ({ data }) => {
+    switch (data.trim()) {
+      // ── Scoring box (hardware) ──────────────────────────────────
+      // The first hit clears old lights; a double hit then sends HIT:BOTH
+      case 'HIT:L':    clearHits(); triggerHit('left');             break;
+      case 'HIT:R':    clearHits(); triggerHit('right');            break;
+      case 'HIT:BOTH': triggerHit('left'); triggerHit('right');     break;
+      case 'CONN:L:1': state.left.connected  = true;  render();    break;
+      case 'CONN:L:0': state.left.connected  = false; render();    break;
+      case 'CONN:R:1': state.right.connected = true;  render();    break;
+      case 'CONN:R:0': state.right.connected = false; render();    break;
+      // ── Phone remote ────────────────────────────────────────────
+      case 'AWARD:L':  awardPoint('left');    break;
+      case 'AWARD:R':  awardPoint('right');   break;
+      case 'CARD:Y:L': yellowCard('left');    break;
+      case 'CARD:Y:R': yellowCard('right');   break;
+      case 'CARD:R:L': redCard('left');       break;
+      case 'CARD:R:R': redCard('right');      break;
+      case 'CLEAR':    clearHits();           break;
+      case 'TIMER':    toggleTimer();         break;
+      case 'NEXT':     nextPeriod();          break;
+      case 'RESET':    fullReset();           break;
+    }
+  };
+
+  ws.onclose = () => {
+    console.log('Scoring box disconnected — retrying in 2s');
+    setTimeout(connectWS, 2000);
+  };
+}
+connectWS();
+</script>
+</body>
+</html>

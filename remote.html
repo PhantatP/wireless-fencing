@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Fencing Remote</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:         #0b0b10;
+  --left:       #ff2233;
+  --right:      #2244ff;
+  --yellow:     #f0c000;
+  --red-card:   #dd1111;
+  --surface:    #16161f;
+  --border:     #2a2a38;
+  --text:       #eeeef5;
+  --text-dim:   #7a7a92;
+  --danger:     #ff4422;
+}
+
+html, body {
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+/* ── Status bar ─────────────────────────────────────────────────── */
+#status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  border-bottom: 1px solid var(--border);
+}
+
+#status-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--border);
+  transition: background .3s;
+}
+#status-dot.on { background: #22cc55; box-shadow: 0 0 6px #22cc55; }
+
+/* ── Layout ─────────────────────────────────────────────────────── */
+.remote {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 12px;
+  gap: 10px;
+  height: calc(100% - 41px);
+}
+
+/* ── Fencer columns ─────────────────────────────────────────────── */
+.fencers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.fencer-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fencer-label {
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .2em;
+  text-transform: uppercase;
+  padding-bottom: 4px;
+  border-bottom: 2px solid var(--border);
+}
+.fencer-label.left  { color: var(--left);  border-color: var(--left); }
+.fencer-label.right { color: var(--right); border-color: var(--right);}
+
+/* ── Buttons ────────────────────────────────────────────────────── */
+button {
+  width: 100%;
+  padding: 16px 8px;
+  border: none;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: filter .1s, transform .08s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:active {
+  filter: brightness(1.25);
+  transform: scale(.96);
+}
+
+.btn-award {
+  font-size: 15px;
+  padding: 20px 8px;
+}
+
+.left  .btn-award { background: var(--left);  color: #fff; }
+.right .btn-award { background: var(--right); color: #fff; }
+
+.btn-yellow { background: var(--yellow); color: #111; }
+.btn-red    { background: var(--red-card); color: #fff; }
+
+/* ── Divider ────────────────────────────────────────────────────── */
+.divider {
+  height: 1px;
+  background: var(--border);
+  margin: 2px 0;
+}
+
+/* ── Control row ────────────────────────────────────────────────── */
+.controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.btn-control {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.btn-reset {
+  grid-column: 1 / -1;
+  background: transparent;
+  color: var(--danger);
+  border: 1px solid var(--danger);
+}
+</style>
+</head>
+<body>
+
+<div id="status-bar">
+  <div id="status-dot"></div>
+  <span id="status-text">Connecting…</span>
+</div>
+
+<div class="remote">
+
+  <!-- Fencer award + cards -->
+  <div class="fencers">
+    <div class="fencer-col left">
+      <div class="fencer-label left">Left</div>
+      <button class="btn-award" onclick="send('AWARD:L')">+ Point</button>
+      <button class="btn-yellow" onclick="send('CARD:Y:L')">Yellow Card</button>
+      <button class="btn-red"    onclick="send('CARD:R:L')">Red Card</button>
+    </div>
+
+    <div class="fencer-col right">
+      <div class="fencer-label right">Right</div>
+      <button class="btn-award" onclick="send('AWARD:R')">+ Point</button>
+      <button class="btn-yellow" onclick="send('CARD:Y:R')">Yellow Card</button>
+      <button class="btn-red"    onclick="send('CARD:R:R')">Red Card</button>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- Match controls -->
+  <div class="controls">
+    <button class="btn-control" onclick="send('CLEAR')">Clear Hits</button>
+    <button class="btn-control" onclick="send('TIMER')">Start / Stop</button>
+    <button class="btn-control" onclick="send('NEXT')">Next Period</button>
+    <button class="btn-reset"   onclick="confirmReset()">Reset Bout</button>
+  </div>
+
+</div>
+
+<script>
+const WS_URL = `ws://${location.hostname}:8765`;
+
+let ws;
+
+function connect() {
+  ws = new WebSocket(WS_URL);
+
+  ws.onopen = () => {
+    document.getElementById('status-dot').classList.add('on');
+    document.getElementById('status-text').textContent = 'Connected';
+  };
+
+  ws.onclose = () => {
+    document.getElementById('status-dot').classList.remove('on');
+    document.getElementById('status-text').textContent = 'Reconnecting…';
+    setTimeout(connect, 2000);
+  };
+
+  ws.onerror = () => ws.close();
+}
+
+function send(cmd) {
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(cmd);
+  }
+}
+
+function confirmReset() {
+  if (confirm('Reset the entire bout?')) send('RESET');
+}
+
+connect();
+</script>
+</body>
+</html>
